@@ -1,0 +1,3 @@
+@extends('admin.layout')
+@section('title','Admin sign in')
+@section('content')<div class="auth"><div class="card"><span class="badge">REVIEWER PORTAL</span><h1>Welcome back</h1><p class="muted">Sign in with your verified administrator account.</p><form method="post" action="{{ route('admin.login') }}">@csrf<label for="email">Email</label><input id="email" name="email" type="email" value="{{ old('email') }}" autocomplete="username" required><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required><div class="actions"><button>Sign in</button></div></form></div></div>@endsection
