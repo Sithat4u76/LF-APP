@@ -7,10 +7,32 @@ import '../data/services/campus_api.dart';
 import '../data/models.dart';
 import 'localization.dart';
 
-const blue = Color(0xff2563eb),
+const blue = Color(0xff315cff),
     ink = Color(0xff0f172a),
-    muted = Color(0xff64748b),
-    border = Color(0xffe2e8f0);
+    muted = Color(0xff667085),
+    border = Color(0xffe7ebf3);
+
+class AnimatedEntrance extends StatelessWidget {
+  const AnimatedEntrance({super.key, required this.child, this.delay = 0});
+  final Widget child;
+  final int delay;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: 0, end: 1),
+    duration: Duration(milliseconds: 420 + delay),
+    curve: Curves.easeOutCubic,
+    child: child,
+    builder: (context, value, child) => Opacity(
+      opacity: value,
+      child: Transform.translate(
+        offset: Offset(0, 14 * (1 - value)),
+        child: Transform.scale(scale: .985 + (.015 * value), child: child),
+      ),
+    ),
+  );
+}
+
 String dateText(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 IconData categoryIcon(String c) => switch (c) {
@@ -31,8 +53,19 @@ class AppLogo extends StatelessWidget {
     width: size,
     height: size,
     decoration: BoxDecoration(
-      color: blue,
+      gradient: const LinearGradient(
+        colors: [Color(0xff315cff), Color(0xff7190ff)],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ),
       borderRadius: BorderRadius.circular(size * .27),
+      boxShadow: [
+        BoxShadow(
+          color: blue.withValues(alpha: .2),
+          blurRadius: size * .24,
+          offset: Offset(0, size * .1),
+        ),
+      ],
     ),
     child: Icon(Icons.search_rounded, color: Colors.white, size: size * .7),
   );
@@ -155,9 +188,21 @@ class _RemoteItemImageState extends State<RemoteItemImage> {
   @override
   Widget build(BuildContext c) => FutureBuilder<List<int>>(
     future: bytes,
-    builder: (c, s) => s.hasData
-        ? Image.memory(Uint8List.fromList(s.data!), fit: BoxFit.cover)
-        : widget.fallback,
+    builder: (c, s) => AnimatedSwitcher(
+      duration: const Duration(milliseconds: 260),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      child: s.hasData
+          ? Image.memory(
+              Uint8List.fromList(s.data!),
+              key: ValueKey(widget.path),
+              fit: BoxFit.cover,
+            )
+          : SizedBox.expand(
+              key: ValueKey('loading-${widget.path}'),
+              child: widget.fallback,
+            ),
+    ),
   );
 }
 
@@ -186,7 +231,11 @@ class ItemPicture extends StatelessWidget {
     height: height,
     width: double.infinity,
     decoration: BoxDecoration(
-      color: const Color(0xffeaf1fb),
+      gradient: const LinearGradient(
+        colors: [Color(0xffedf2ff), Color(0xfff5f7ff)],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ),
       borderRadius: BorderRadius.circular(14),
     ),
     clipBehavior: Clip.antiAlias,
@@ -220,6 +269,13 @@ class ItemGridCard extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: border),
+        boxShadow: [
+          BoxShadow(
+            color: ink.withValues(alpha: .035),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -227,7 +283,12 @@ class ItemGridCard extends StatelessWidget {
           Expanded(
             child: Stack(
               children: [
-                Positioned.fill(child: ItemPicture(item, height: 130)),
+                Positioned.fill(
+                  child: Hero(
+                    tag: 'item-image-${item.id}',
+                    child: ItemPicture(item, height: 130),
+                  ),
+                ),
                 Positioned(top: 8, left: 8, child: StatusBadge(item.type)),
               ],
             ),

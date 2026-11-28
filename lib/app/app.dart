@@ -179,22 +179,54 @@ class _AppState extends State<App> {
           colorScheme: ColorScheme.fromSeed(
             seedColor: blue,
             primary: blue,
-            surface: Colors.white,
+            surface: const Color(0xfff7f8fc),
+            brightness: Brightness.light,
           ),
-          scaffoldBackgroundColor: const Color(0xfff8fafc),
+          scaffoldBackgroundColor: const Color(0xfff7f8fc),
           fontFamily: 'sans-serif',
           fontFamilyFallback: const ['NotoSansKhmer'],
           appBarTheme: const AppBarTheme(
-            backgroundColor: Color(0xfff8fafc),
+            backgroundColor: Color(0xfff7f8fc),
             surfaceTintColor: Colors.transparent,
             centerTitle: false,
+            titleTextStyle: TextStyle(
+              color: ink,
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+            ),
           ),
           cardTheme: CardThemeData(
             color: Colors.white,
             elevation: 0,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(20),
               side: const BorderSide(color: border),
+            ),
+          ),
+          pageTransitionsTheme: const PageTransitionsTheme(
+            builders: {
+              TargetPlatform.android: _SmoothPageTransitions(),
+              TargetPlatform.iOS: _SmoothPageTransitions(),
+              TargetPlatform.linux: _SmoothPageTransitions(),
+              TargetPlatform.macOS: _SmoothPageTransitions(),
+              TargetPlatform.windows: _SmoothPageTransitions(),
+              TargetPlatform.fuchsia: _SmoothPageTransitions(),
+            },
+          ),
+          navigationBarTheme: NavigationBarThemeData(
+            height: 74,
+            backgroundColor: Colors.white,
+            indicatorColor: blue.withValues(alpha: .1),
+            elevation: 8,
+            shadowColor: ink.withValues(alpha: .06),
+            labelTextStyle: WidgetStateProperty.resolveWith(
+              (states) => TextStyle(
+                fontSize: 12,
+                fontWeight: states.contains(WidgetState.selected)
+                    ? FontWeight.w700
+                    : FontWeight.w500,
+                color: states.contains(WidgetState.selected) ? blue : muted,
+              ),
             ),
           ),
           inputDecorationTheme: InputDecorationTheme(
@@ -212,26 +244,68 @@ class _AppState extends State<App> {
               borderRadius: BorderRadius.circular(12),
               borderSide: const BorderSide(color: border),
             ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: blue, width: 1.6),
+            ),
           ),
           filledButtonTheme: FilledButtonThemeData(
             style: FilledButton.styleFrom(
               backgroundColor: blue,
+              foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(16),
               ),
+              minimumSize: const Size(0, 52),
               textStyle: const TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
           outlinedButtonTheme: OutlinedButtonThemeData(
             style: OutlinedButton.styleFrom(
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(16),
               ),
               side: const BorderSide(color: border),
+              minimumSize: const Size(0, 52),
+            ),
+          ),
+          snackBarTheme: SnackBarThemeData(
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
             ),
           ),
         ),
       ),
     ),
   );
+}
+
+class _SmoothPageTransitions extends PageTransitionsBuilder {
+  const _SmoothPageTransitions();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    return FadeTransition(
+      opacity: curved,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(.025, 0),
+          end: Offset.zero,
+        ).animate(curved),
+        child: child,
+      ),
+    );
+  }
 }

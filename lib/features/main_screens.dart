@@ -75,6 +75,7 @@ class _MainShellState extends State<MainShell> {
       },
     ),
     bottomNavigationBar: NavigationBar(
+      animationDuration: const Duration(milliseconds: 320),
       selectedIndex: widget.shell.currentIndex,
       onDestinationSelected: (i) => widget.shell.goBranch(
         i,
@@ -276,7 +277,11 @@ class HomeScreen extends StatelessWidget {
               childAspectRatio: .75,
             ),
             itemCount: items.length,
-            itemBuilder: (c, i) => ItemGridCard(items[i]),
+            itemBuilder: (c, i) => AnimatedEntrance(
+              key: ValueKey(items[i].id),
+              delay: i * 55,
+              child: ItemGridCard(items[i]),
+            ),
           ),
         ],
       ),
@@ -299,12 +304,27 @@ class _Action extends StatelessWidget {
   Widget build(BuildContext c) => InkWell(
     onTap: onTap,
     borderRadius: BorderRadius.circular(16),
-    child: Container(
+    child: Ink(
       height: 112,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: solid ? blue : const Color(0xffeff6ff),
-        borderRadius: BorderRadius.circular(16),
+        gradient: solid
+            ? const LinearGradient(
+                colors: [Color(0xff315cff), Color(0xff6680ff)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              )
+            : null,
+        color: solid ? null : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: solid ? null : Border.all(color: border),
+        boxShadow: [
+          BoxShadow(
+            color: ink.withValues(alpha: solid ? .1 : .035),
+            blurRadius: 18,
+            offset: const Offset(0, 7),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -419,7 +439,11 @@ class ExploreScreen extends StatelessWidget {
                           childAspectRatio: .75,
                         ),
                     itemCount: items.length,
-                    itemBuilder: (c, i) => ItemGridCard(items[i]),
+                    itemBuilder: (c, i) => AnimatedEntrance(
+                      key: ValueKey(items[i].id),
+                      delay: i * 45,
+                      child: ItemGridCard(items[i]),
+                    ),
                   ),
           ),
         ],
@@ -661,7 +685,10 @@ class ItemDetailsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          ItemPicture(item, height: 250),
+          Hero(
+            tag: 'item-image-${item.id}',
+            child: ItemPicture(item, height: 250),
+          ),
           if (item.images.length > 1) ...[
             const SizedBox(height: 8),
             SizedBox(
