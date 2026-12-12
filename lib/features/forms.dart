@@ -5,6 +5,7 @@ import '../app/state.dart';
 import '../core/localization.dart';
 import '../core/widgets.dart';
 import '../data/models.dart';
+import '../data/services/auth_api.dart';
 
 class ReportFormScreen extends StatefulWidget {
   const ReportFormScreen(this.type, {super.key});
@@ -30,6 +31,7 @@ class _ReportFormState extends State<ReportFormScreen> {
   @override
   Widget build(BuildContext c) {
     final lost = widget.type == 'lost';
+    final lookups = c.watch<LookupProvider>();
     return Scaffold(
       appBar: AppBar(title: Text(c.t(lost ? 'reportLost' : 'reportFound'))),
       body: Form(
@@ -48,7 +50,7 @@ class _ReportFormState extends State<ReportFormScreen> {
             DropdownButtonFormField<String>(
               initialValue: category,
               decoration: InputDecoration(labelText: c.t('category')),
-              items: categories
+              items: lookups.categories
                   .map((e) => DropdownMenuItem(value: e, child: Text(c.t(e))))
                   .toList(),
               onChanged: (v) => setState(() => category = v),
@@ -58,7 +60,7 @@ class _ReportFormState extends State<ReportFormScreen> {
             DropdownButtonFormField<String>(
               initialValue: location,
               decoration: InputDecoration(labelText: c.t('location')),
-              items: locations
+              items: lookups.locations
                   .map((e) => DropdownMenuItem(value: e, child: Text(c.t(e))))
                   .toList(),
               onChanged: (v) => setState(() => location = v),
@@ -80,11 +82,12 @@ class _ReportFormState extends State<ReportFormScreen> {
                       firstDate: DateTime(2020),
                       lastDate: DateTime.now(),
                     );
-                    if (d != null)
+                    if (d != null) {
                       setState(() {
                         date = d;
                         state.didChange(d);
                       });
+                    }
                   },
                   child: Row(
                     children: [
@@ -136,11 +139,20 @@ class _ReportFormState extends State<ReportFormScreen> {
                       try {
                         await c.read<ReportProvider>().submit(item);
                         if (c.mounted) c.go('/success');
+                      } on ApiFailure catch (e) {
+                        if (c.mounted) {
+                          ScaffoldMessenger.of(c).showSnackBar(
+                            SnackBar(
+                              content: Text(e.message ?? c.t('submitError')),
+                            ),
+                          );
+                        }
                       } catch (_) {
-                        if (c.mounted)
+                        if (c.mounted) {
                           ScaffoldMessenger.of(c).showSnackBar(
                             SnackBar(content: Text(c.t('submitError'))),
                           );
+                        }
                       } finally {
                         if (mounted) setState(() => busy = false);
                       }
@@ -230,11 +242,12 @@ class _ClaimFormState extends State<ClaimFormScreen> {
   @override
   Widget build(BuildContext c) {
     final item = c.read<ItemProvider>().byId(widget.id);
-    if (item == null || item.type != 'found' || item.status != 'available')
+    if (item == null || item.type != 'found' || item.status != 'available') {
       return Scaffold(
         appBar: AppBar(),
         body: EmptyStateWidget(c.t('notFound')),
       );
+    }
     return Scaffold(
       appBar: AppBar(title: Text(c.t('claimRequest'))),
       body: Form(
@@ -315,11 +328,20 @@ class _ClaimFormState extends State<ClaimFormScreen> {
                           );
                           c.pushReplacement('/claims');
                         }
+                      } on ApiFailure catch (e) {
+                        if (c.mounted) {
+                          ScaffoldMessenger.of(c).showSnackBar(
+                            SnackBar(
+                              content: Text(e.message ?? c.t('submitError')),
+                            ),
+                          );
+                        }
                       } catch (_) {
-                        if (c.mounted)
+                        if (c.mounted) {
                           ScaffoldMessenger.of(c).showSnackBar(
                             SnackBar(content: Text(c.t('submitError'))),
                           );
+                        }
                       } finally {
                         if (mounted) setState(() => busy = false);
                       }

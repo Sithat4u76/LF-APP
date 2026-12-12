@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/localization.dart';
 import '../data/services/campus_api.dart';
+import '../data/services/push_notifications.dart';
 import '../core/widgets.dart';
 import '../features/auth.dart';
 import '../features/main_screens.dart';
@@ -44,17 +45,22 @@ class _AppState extends State<App> {
         '/forgot',
         '/reset',
       ];
-      if (!auth.authenticated && !public.contains(p)) return '/login';
+      if (!auth.authenticated && !public.contains(p)) {
+        return '/login';
+      }
       if (auth.authenticated &&
           !auth.verified &&
           p != '/splash' &&
-          p != '/verify-email')
+          p != '/verify-email') {
         return '/verify-email';
-      if (auth.authenticated && auth.verified && p == '/verify-email')
+      }
+      if (auth.authenticated && auth.verified && p == '/verify-email') {
         return '/home';
+      }
       if (auth.authenticated &&
-          ['/login', '/register', '/onboarding'].contains(p))
+          ['/login', '/register', '/onboarding'].contains(p)) {
         return '/home';
+      }
       return null;
     },
     errorBuilder: (c, s) =>
@@ -148,14 +154,26 @@ class _AppState extends State<App> {
       GoRoute(path: '/about', builder: (c, s) => const InfoScreen('about')),
     ],
   );
+
+  @override
+  void initState() {
+    super.initState();
+    PushNotifications.instance.setNotificationTapHandler(
+      () => router.go('/notifications'),
+    );
+  }
+
   @override
   Widget build(BuildContext c) => MultiProvider(
     providers: [
       ChangeNotifierProvider.value(value: auth),
-      ChangeNotifierProvider(create: (_) => LocaleProvider(widget.prefs)),
+      ChangeNotifierProvider(
+        create: (_) => LocaleProvider(widget.prefs, api: api),
+      ),
       Provider.value(value: api),
       ChangeNotifierProvider(create: (_) => ProfileProvider(api)),
       ChangeNotifierProvider(create: (_) => ItemProvider(api)),
+      ChangeNotifierProvider(create: (_) => LookupProvider(api)),
       ChangeNotifierProvider(create: (_) => SearchProvider()),
       ChangeNotifierProvider(create: (_) => ReportProvider(api)),
       ChangeNotifierProvider(create: (_) => ClaimProvider(api)),

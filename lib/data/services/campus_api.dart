@@ -21,9 +21,17 @@ class CampusApi {
     try {
       return await run();
     } on DioException catch (e) {
-      if (e.response?.statusCode == 401) throw const ApiFailure('unauthorized');
-      if (e.response?.statusCode == 422) throw const ApiFailure('invalid');
-      throw const ApiFailure('network');
+      final msg = extractApiErrorMessage(e.response?.data);
+      if (e.response?.statusCode == 401) {
+        throw ApiFailure('unauthorized', message: msg);
+      }
+      if (e.response?.statusCode == 422) {
+        throw ApiFailure('invalid', message: msg);
+      }
+      if (e.response?.statusCode == 429) {
+        throw ApiFailure('rateLimit', message: msg);
+      }
+      throw ApiFailure('network', message: msg);
     }
   }
 
@@ -49,6 +57,11 @@ class CampusApi {
       (await dio.post(path, data: body, options: options)).data as Map,
     ),
   );
+  Future<Map<String, dynamic>> getMap(String path) => guard(
+    () async => Map<String, dynamic>.from(
+      (await dio.get(path, options: options)).data as Map,
+    ),
+  );
   Future<Map<String, dynamic>> patch(String path, dynamic body) => guard(
     () async => Map<String, dynamic>.from(
       (await dio.patch(path, data: body, options: options)).data as Map,
@@ -56,6 +69,9 @@ class CampusApi {
   );
   Future<void> action(String path) => guard(() async {
     await dio.post(path, options: options);
+  });
+  Future<void> delete(String path) => guard(() async {
+    await dio.delete(path, options: options);
   });
   Future<List<int>> image(String path) => guard(
     () async => (await dio.get<List<int>>(
@@ -97,6 +113,7 @@ CampusItem itemFromApi(Map<String, dynamic> data) {
     date: DateTime.parse(data['event_date'] as String),
     description: data['description'] as String,
     type: data['type'] as String,
+    userId: data['user_id']?.toString(),
     reporter: user?['name']?.toString() ?? 'NUBB Student',
     images: pics,
     createdAt: data['created_at'] == null
@@ -105,16 +122,24 @@ CampusItem itemFromApi(Map<String, dynamic> data) {
     review: data['review_status'] == 'pending'
         ? 'pendingReview'
         : (data['review_status'] ?? 'pendingReview').toString(),
+    reviewMessage: (data['review_message'] ?? '').toString(),
     status: (data['item_status'] ?? 'available').toString(),
   );
 }
 
-Claim claimFromApi(Map<String, dynamic> data) => Claim(
-  id: data['id'].toString(),
-  item: itemFromApi(Map<String, dynamic>.from(data['item'] as Map)),
-  date: DateTime.parse(data['created_at'] as String),
-  explanation: data['explanation'] as String,
-  extra: (data['additional_details'] ?? '').toString(),
-  status: data['status'] as String,
-  reviewMessage: (data['review_message'] ?? '').toString(),
-);
+Claim claimFromApi(Map<String, dynamic> data) {
+  final id = data['id'].toString();
+  final evidence = (data['evidence'] as List? ?? [])
+      .map((e) => '/claims/$id/evidence/${e['id']}')
+      .toList();
+  return Claim(
+    id: id,
+    item: itemFromApi(Map<String, dynamic>.from(data['item'] as Map)),
+    date: DateTime.parse(data['created_at'] as String),
+    explanation: data['explanation'] as String,
+    extra: (data['additional_details'] ?? '').toString(),
+    evidence: evidence,
+    status: data['status'] as String,
+    reviewMessage: (data['review_message'] ?? '').toString(),
+  );
+}

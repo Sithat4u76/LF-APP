@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "714723214068",
+    "project_id": "lostandfound-5f25b",
+    "storage_bucket": "lostandfound-5f25b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:714723214068:android:020b1900dec109ae3b14a1",
+        "android_client_info": {
+          "package_name": "edu.nubb.nubb_lost_found"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB7rb1NMrMEJEYj1AHqzAbweB-UA15fCWc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

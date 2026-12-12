@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Claim;
 use App\Models\ClaimEvidence;
 use App\Models\Item;
+use App\Services\TelegramAlertService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -35,6 +36,7 @@ class ClaimController extends Controller
             foreach ($request->file('evidence', []) as $file) {
                 $claim->evidence()->create(['path' => $file->store('claim-evidence', 'local')]);
             }
+            DB::afterCommit(fn () => app(TelegramAlertService::class)->notifyNewClaim($claim));
 
             return $claim;
         });
@@ -49,16 +51,16 @@ class ClaimController extends Controller
 
     public function show(Request $request, Claim $claim)
     {
-        abort_unless($claim->user_id === $request->user()->id || $request->user()->role === 'admin', 404);
+        abort_unless($claim->user_id === $request->user()->id || $request->user()->canReview(), 404);
 
         return response()->json($claim->load(['item', 'evidence:id,claim_id']));
     }
 
     public function evidence(Request $request, Claim $claim, ClaimEvidence $evidence)
     {
-        abort_unless(($claim->user_id === $request->user()->id || $request->user()->role === 'admin') && $evidence->claim_id === $claim->id, 404);
+        abort_unless(($claim->user_id === $request->user()->id || $request->user()->canReview()) && $evidence->claim_id === $claim->id, 404);
         abort_unless(Storage::disk('local')->exists($evidence->path), 404);
 
-        return Storage::disk('local')->download($evidence->path);
+        return Storage::disk('local')->download($evidence->path, null, ['Cache-Control' => 'private, no-store']);
     }
 }

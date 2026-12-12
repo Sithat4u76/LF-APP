@@ -1,6 +1,5 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../app/state.dart';
@@ -92,10 +91,11 @@ class ProfileScreen extends StatelessWidget {
                   await c.read<AuthProvider>().logout();
                   if (c.mounted) c.go('/login');
                 } on ApiFailure catch (_) {
-                  if (c.mounted)
+                  if (c.mounted) {
                     ScaffoldMessenger.of(
                       c,
                     ).showSnackBar(SnackBar(content: Text(c.t('authNetwork'))));
+                  }
                 }
               }
             },
@@ -146,23 +146,22 @@ class _EditProfileState extends State<EditProfileScreen> {
             child: InkWell(
               onTap: () async {
                 try {
-                  final picked = await ImagePicker().pickImage(
-                    source: ImageSource.gallery,
-                    imageQuality: 80,
-                  );
+                  final picked = await pickImageWithSource(c);
                   if (picked != null) {
                     final bytes = await picked.readAsBytes();
-                    if (mounted)
+                    if (mounted) {
                       setState(() {
                         selectedPhoto = picked.path;
                         preview = bytes;
                       });
+                    }
                   }
                 } catch (_) {
-                  if (c.mounted)
+                  if (c.mounted) {
                     ScaffoldMessenger.of(
                       c,
                     ).showSnackBar(SnackBar(content: Text(c.t('imageError'))));
+                  }
                 }
               },
               child: CircleAvatar(
@@ -208,28 +207,44 @@ class _EditProfileState extends State<EditProfileScreen> {
             onPressed: busy
                 ? null
                 : () async {
-                    if (!form.currentState!.validate()) return;
+                    if (!form.currentState!.validate()) {
+                      return;
+                    }
+                    final profile = c.read<ProfileProvider>();
+                    final auth = c.read<AuthProvider>();
                     setState(() => busy = true);
                     try {
-                      await c.read<ProfileProvider>().save(
-                        name.text.trim(),
-                        id.text.trim(),
-                      );
-                      if (selectedPhoto != null)
-                        await c.read<ProfileProvider>().uploadPhoto(
-                          selectedPhoto!,
-                        );
+                      final trimmedName = name.text.trim();
+                      final trimmedId = id.text.trim();
+                      await profile.save(trimmedName, trimmedId);
+                      auth.updateUserFields({
+                        'name': trimmedName,
+                        'student_id': trimmedId,
+                      });
+                      if (selectedPhoto != null) {
+                        await profile.uploadPhoto(selectedPhoto!);
+                        auth.updateUserFields({'has_photo': true});
+                      }
                       if (c.mounted) {
                         ScaffoldMessenger.of(
                           c,
                         ).showSnackBar(SnackBar(content: Text(c.t('saved'))));
                         c.pop();
                       }
+                    } on ApiFailure catch (e) {
+                      if (c.mounted) {
+                        ScaffoldMessenger.of(c).showSnackBar(
+                          SnackBar(
+                            content: Text(e.message ?? c.t('submitError')),
+                          ),
+                        );
+                      }
                     } catch (_) {
-                      if (c.mounted)
+                      if (c.mounted) {
                         ScaffoldMessenger.of(c).showSnackBar(
                           SnackBar(content: Text(c.t('submitError'))),
                         );
+                      }
                     } finally {
                       if (mounted) setState(() => busy = false);
                     }

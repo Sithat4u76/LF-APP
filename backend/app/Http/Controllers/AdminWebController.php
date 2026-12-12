@@ -7,9 +7,9 @@ use App\Models\Claim;
 use App\Models\ClaimEvidence;
 use App\Models\Item;
 use App\Models\ItemImage;
+use App\Models\PostFlag;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
@@ -24,11 +24,11 @@ class AdminWebController extends Controller
     {
         $v = $r->validate(['email' => 'required|email', 'password' => 'required|string']);
         $v['email'] = strtolower(trim($v['email']));
-        if (! Auth::attempt($v) || $r->user()->role !== 'admin' || ! $r->user()->hasVerifiedEmail()) {
+        if (! Auth::attempt($v) || ! $r->user()->canReview() || ! $r->user()->hasVerifiedEmail()) {
             Auth::logout();
             $r->session()->invalidate();
             $r->session()->regenerateToken();
-            throw ValidationException::withMessages(['email' => ['Invalid credentials or not an authorized verified administrator.']]);
+            throw ValidationException::withMessages(['email' => ['Invalid credentials or not an authorized verified reviewer.']]);
         }
         $r->session()->regenerate();
 
@@ -50,7 +50,7 @@ class AdminWebController extends Controller
             'reports' => Item::where('review_status', 'pending')->with(['user', 'images'])->latest()->paginate(10, ['*'], 'reports_page'),
             'claims' => Claim::where('status', 'pending')->with(['item', 'user', 'evidence'])->latest()->paginate(10, ['*'], 'claims_page'),
             'returns' => Item::where('item_status', 'claimed')->with('user')->latest()->paginate(10, ['*'], 'returns_page'),
-            'flags' => DB::table('post_flags')->join('items', 'post_flags.item_id', '=', 'items.id')->select('post_flags.*', 'items.name as item_name')->orderByDesc('post_flags.created_at')->paginate(10, ['*'], 'flags_page'),
+            'flags' => PostFlag::with(['item', 'user', 'reviewer'])->latest()->paginate(10, ['*'], 'flags_page'),
         ]);
     }
 
@@ -75,6 +75,13 @@ class AdminWebController extends Controller
         return back()->with('status', 'Item marked as returned.');
     }
 
+    public function reviewFlag(Request $r, PostFlag $flag, ModerationController $moderator)
+    {
+        $moderator->reviewFlag($r, $flag);
+
+        return back()->with('status', 'Flag reviewed.');
+    }
+
     public function image(Item $item, ItemImage $image)
     {
         abort_unless($image->item_id === $item->id && Storage::disk('local')->exists($image->path), 404);
@@ -86,6 +93,6 @@ class AdminWebController extends Controller
     {
         abort_unless($evidence->claim_id === $claim->id && Storage::disk('local')->exists($evidence->path), 404);
 
-        return Storage::disk('local')->download($evidence->path,null,['Cache-Control' => 'private, no-store']);
+        return Storage::disk('local')->download($evidence->path, null, ['Cache-Control' => 'private, no-store']);
     }
 }

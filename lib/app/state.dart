@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:image_picker/image_picker.dart';
@@ -6,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/models.dart';
 import '../data/services/campus_api.dart';
 import '../data/services/auth_api.dart';
+import '../data/services/push_notifications.dart';
 
 class AuthProvider extends ChangeNotifier {
   AuthProvider(this.prefs, {AuthApi? api, TokenStore? tokenStore})
@@ -21,6 +23,14 @@ class AuthProvider extends ChangeNotifier {
   String? restoreError;
   bool verificationSent = true;
   bool get verified => user?['email_verified_at'] != null;
+  String? get currentUserId => user?['id']?.toString();
+  void updateUserFields(Map<String, dynamic> fields) {
+    if (user == null) {
+      return;
+    }
+    user = {...user!, ...fields};
+    notifyListeners();
+  }
   Future<void> refreshUser() async {
     user = await api.me(token!);
     notifyListeners();
@@ -39,6 +49,7 @@ class AuthProvider extends ChangeNotifier {
       user = await api.me(saved);
       token = saved;
       authenticated = true;
+      _registerPushToken(saved);
     } on ApiFailure catch (e) {
       if (e.kind == 'unauthorized') {
         await tokenStore.delete();
@@ -87,27 +98,55 @@ class AuthProvider extends ChangeNotifier {
     restoreError = null;
     await prefs.remove('auth'); // remove obsolete demo flag
     notifyListeners();
+    _registerPushToken(newToken);
   }
 
   Future<void> logout() async {
-    if (token != null) await api.logout(token!);
+    final currentToken = token;
+    if (currentToken != null) {
+      try {
+        await PushNotifications.instance.unregisterDevice(currentToken);
+      } on Exception catch (error) {
+        debugPrint('Could not unregister FCM device token: $error');
+      }
+    }
+    if (currentToken != null) await api.logout(currentToken);
     await tokenStore.delete();
     token = null;
     user = null;
     authenticated = false;
     notifyListeners();
   }
+
+  void _registerPushToken(String authToken) {
+    unawaited(_registerPushTokenSafely(authToken));
+  }
+
+  Future<void> _registerPushTokenSafely(String authToken) async {
+    try {
+      await PushNotifications.instance.registerDevice(authToken);
+    } on Exception catch (error) {
+      debugPrint('Could not register FCM device token: $error');
+    }
+  }
 }
 
 class LocaleProvider extends ChangeNotifier {
-  LocaleProvider(this.prefs)
+  LocaleProvider(this.prefs, {this.api})
     : locale = Locale(prefs.getString('locale') ?? 'en');
   final SharedPreferences prefs;
+  final CampusApi? api;
   Locale locale;
   Future<void> setLocale(String lang) async {
     locale = Locale(lang);
     notifyListeners();
     await prefs.setString('locale', lang);
+    final currentApi = api;
+    if (currentApi != null && (currentApi.token()?.isNotEmpty ?? false)) {
+      try {
+        await currentApi.patch('/me', {'locale': lang});
+      } catch (_) {}
+    }
   }
 }
 
@@ -182,6 +221,20 @@ class ItemProvider extends ChangeNotifier {
       if (i.id == id) return i;
     }
     return null;
+  }
+}
+
+class LookupProvider extends ChangeNotifier {
+  LookupProvider(this.api);
+  final CampusApi api;
+  List<String> categories = [];
+  List<String> locations = [];
+
+  Future<void> load() async {
+    final data = await api.getMap('/lookups');
+    categories = (data['categories'] as List).cast<String>();
+    locations = (data['locations'] as List).cast<String>();
+    notifyListeners();
   }
 }
 
@@ -292,6 +345,12 @@ class ReportProvider extends ChangeNotifier {
     );
     final result = await api.post('/reports', form);
     reports.insert(0, itemFromApi(result));
+    notifyListeners();
+  }
+
+  Future<void> delete(String id) async {
+    await api.delete('/reports/$id');
+    reports.removeWhere((r) => r.id == id);
     notifyListeners();
   }
 

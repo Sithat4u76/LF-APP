@@ -14,8 +14,30 @@ String get defaultApiBaseUrl {
 }
 
 class ApiFailure implements Exception {
-  const ApiFailure(this.kind);
+  const ApiFailure(this.kind, {this.message});
   final String kind;
+  final String? message;
+}
+
+String? extractApiErrorMessage(dynamic data) {
+  if (data is! Map) {
+    return null;
+  }
+  final errors = data['errors'];
+  if (errors is Map && errors.isNotEmpty) {
+    final first = errors.values.first;
+    if (first is List && first.isNotEmpty && first.first is String) {
+      return first.first as String;
+    }
+    if (first is String && first.isNotEmpty) {
+      return first;
+    }
+  }
+  final msg = data['message'];
+  if (msg is String && msg.trim().isNotEmpty) {
+    return msg.trim();
+  }
+  return null;
 }
 
 abstract class AuthApi {
@@ -52,10 +74,17 @@ class LaravelAuthApi implements AuthApi {
       final response = await action();
       return Map<String, dynamic>.from(response.data as Map);
     } on DioException catch (e) {
-      if (e.response?.statusCode == 401) throw const ApiFailure('unauthorized');
-      if (e.response?.statusCode == 422) throw const ApiFailure('invalid');
-      if (e.response?.statusCode == 429) throw const ApiFailure('rateLimit');
-      throw const ApiFailure('network');
+      final msg = extractApiErrorMessage(e.response?.data);
+      if (e.response?.statusCode == 401) {
+        throw ApiFailure('unauthorized', message: msg);
+      }
+      if (e.response?.statusCode == 422) {
+        throw ApiFailure('invalid', message: msg);
+      }
+      if (e.response?.statusCode == 429) {
+        throw ApiFailure('rateLimit', message: msg);
+      }
+      throw ApiFailure('network', message: msg);
     }
   }
 

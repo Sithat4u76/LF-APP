@@ -4,8 +4,25 @@ import 'package:provider/provider.dart';
 import '../app/state.dart';
 import '../core/localization.dart';
 import '../core/widgets.dart';
-import '../data/models.dart';
+import '../data/services/auth_api.dart';
 import '../data/services/campus_api.dart';
+
+Future<void> _refreshAll(BuildContext c) async {
+  try {
+    await Future.wait([
+      c.read<ItemProvider>().load(),
+      c.read<ReportProvider>().load(),
+      c.read<ClaimProvider>().load(),
+      c.read<NotificationProvider>().load(),
+    ]);
+  } catch (_) {
+    if (c.mounted) {
+      ScaffoldMessenger.of(
+        c,
+      ).showSnackBar(SnackBar(content: Text(c.t('authNetwork'))));
+    }
+  }
+}
 
 class MainShell extends StatefulWidget {
   const MainShell(this.shell, {super.key});
@@ -25,6 +42,7 @@ class _MainShellState extends State<MainShell> {
   Future<void> load() async {
     await Future.wait([
       context.read<ItemProvider>().load(),
+      context.read<LookupProvider>().load(),
       context.read<ReportProvider>().load(),
       context.read<ClaimProvider>().load(),
       context.read<NotificationProvider>().load(),
@@ -39,9 +57,10 @@ class _MainShellState extends State<MainShell> {
     body: FutureBuilder<void>(
       future: loading,
       builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done)
+        if (snapshot.connectionState != ConnectionState.done) {
           return const Center(child: CircularProgressIndicator());
-        if (snapshot.hasError)
+        }
+        if (snapshot.hasError) {
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
@@ -59,10 +78,11 @@ class _MainShellState extends State<MainShell> {
                       try {
                         await c.read<AuthProvider>().logout();
                       } catch (_) {
-                        if (c.mounted)
+                        if (c.mounted) {
                           ScaffoldMessenger.of(c).showSnackBar(
                             SnackBar(content: Text(c.t('authNetwork'))),
                           );
+                        }
                       }
                     },
                     child: Text(c.t('logout')),
@@ -71,6 +91,7 @@ class _MainShellState extends State<MainShell> {
               ),
             ),
           );
+        }
         return widget.shell;
       },
     ),
@@ -84,19 +105,22 @@ class _MainShellState extends State<MainShell> {
       destinations: [
         NavigationDestination(
           icon: const Icon(Icons.home_outlined),
-          selectedIcon: const Icon(Icons.home),
+          selectedIcon: const Icon(Icons.home_rounded),
           label: c.t('home'),
         ),
         NavigationDestination(
-          icon: const Icon(Icons.search),
+          icon: const Icon(Icons.travel_explore_outlined),
+          selectedIcon: const Icon(Icons.travel_explore_rounded),
           label: c.t('explore'),
         ),
         NavigationDestination(
           icon: const Icon(Icons.article_outlined),
+          selectedIcon: const Icon(Icons.article_rounded),
           label: c.t('reports'),
         ),
         NavigationDestination(
           icon: const Icon(Icons.person_outline),
+          selectedIcon: const Icon(Icons.person_rounded),
           label: c.t('profile'),
         ),
       ],
@@ -108,6 +132,7 @@ class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
   @override
   Widget build(BuildContext c) {
+    final categoryOptions = c.watch<LookupProvider>().categories;
     final items = c
         .watch<ItemProvider>()
         .items
@@ -121,77 +146,202 @@ class HomeScreen extends StatelessWidget {
         .where((n) => !n.read)
         .length;
     return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
-        children: [
+      child: RefreshIndicator(
+        onRefresh: () => _refreshAll(c),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+          children: [
           Row(
             children: [
-              const AppLogo(size: 44),
+              const AppLogo(size: 42),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${c.t('hello')} ${profile.name}',
+                      c.t('app'),
                       style: const TextStyle(
                         fontWeight: FontWeight.w800,
-                        fontSize: 20,
+                        fontSize: 17,
                       ),
                     ),
                     Text(
-                      c.t('homeSubtitle'),
-                      style: const TextStyle(color: muted, fontSize: 12),
+                      c.t('home'),
+                      style: const TextStyle(color: muted, fontSize: 11),
                     ),
                   ],
                 ),
               ),
-              IconButton(
+              IconButton.filledTonal(
                 tooltip: c.t('refresh'),
-                onPressed: () async {
-                  try {
-                    await Future.wait([
-                      c.read<ItemProvider>().load(),
-                      c.read<ReportProvider>().load(),
-                      c.read<ClaimProvider>().load(),
-                      c.read<NotificationProvider>().load(),
-                    ]);
-                  } catch (_) {
-                    if (c.mounted)
-                      ScaffoldMessenger.of(c).showSnackBar(
-                        SnackBar(content: Text(c.t('authNetwork'))),
-                      );
-                  }
-                },
-                icon: const Icon(Icons.refresh),
+                onPressed: () => _refreshAll(c),
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: muted,
+                  side: const BorderSide(color: border),
+                ),
+                icon: const Icon(Icons.refresh_rounded),
               ),
               Badge(
                 isLabelVisible: unread > 0,
                 label: Text('$unread'),
-                child: IconButton(
+                child: IconButton.filledTonal(
                   onPressed: () => c.push('/notifications'),
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: muted,
+                    side: const BorderSide(color: border),
+                  ),
                   icon: const Icon(Icons.notifications_none_rounded),
                 ),
               ),
-              IconButton(
-                onPressed: () => c.go('/profile'),
-                icon: const CircleAvatar(
-                  radius: 18,
-                  backgroundColor: Color(0xffeff6ff),
-                  child: Icon(Icons.person, color: blue),
+              Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: InkWell(
+                  onTap: () => c.go('/profile'),
+                  customBorder: const CircleBorder(),
+                  child: CircleAvatar(
+                    radius: 20,
+                    backgroundColor: const Color(0xffeff2ff),
+                    backgroundImage: profile.photoBytes == null
+                        ? null
+                        : MemoryImage(profile.photoBytes!),
+                    child: profile.photoBytes == null
+                        ? const Icon(Icons.person_rounded, color: blue)
+                        : null,
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 20),
+          AnimatedEntrance(
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 174),
+              padding: const EdgeInsets.all(21),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [
+                    Color(0xff2443a8),
+                    Color(0xff4263eb),
+                    Color(0xff7289ff),
+                  ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(26),
+                boxShadow: [
+                  BoxShadow(
+                    color: blue.withValues(alpha: .19),
+                    blurRadius: 24,
+                    offset: const Offset(0, 12),
+                  ),
+                ],
+              ),
+              child: Stack(
+                children: [
+                  Positioned(
+                    right: -38,
+                    top: -62,
+                    child: Container(
+                      width: 174,
+                      height: 174,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: .13),
+                          width: 22,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              c.t('hello'),
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: .82),
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              profile.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 25,
+                                letterSpacing: -.5,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              c.t('homeSubtitle'),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: .88),
+                                height: 1.35,
+                                fontSize: 12,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            TextButton.icon(
+                              onPressed: () => c.push('/report/lost'),
+                              style: TextButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 0,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              icon: const Icon(
+                                Icons.add_circle_outline,
+                                size: 18,
+                              ),
+                              label: Text(c.t('reportLost')),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Icon(
+                        Icons.travel_explore_rounded,
+                        size: 76,
+                        color: Colors.white.withValues(alpha: .2),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 22),
           InkWell(
             onTap: () => c.push('/search'),
             child: IgnorePointer(
               child: TextField(
                 decoration: InputDecoration(
                   hintText: c.t('searchHint'),
-                  prefixIcon: const Icon(Icons.search),
-                  suffixIcon: const Icon(Icons.tune),
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: const Icon(Icons.tune_rounded),
+                  filled: true,
+                  fillColor: Colors.white,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 17),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(17),
+                    borderSide: const BorderSide(color: border),
+                  ),
                 ),
               ),
             ),
@@ -226,11 +376,12 @@ class HomeScreen extends StatelessWidget {
             height: 100,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              itemCount: categories.length,
+              itemCount: categoryOptions.length,
               separatorBuilder: (context, index) => const SizedBox(width: 16),
               itemBuilder: (c, i) {
-                final cat = categories[i];
-                return InkWell(
+                final cat = categoryOptions[i];
+                return MotionSurface(
+                  borderRadius: BorderRadius.circular(20),
                   onTap: () {
                     final s = c.read<SearchProvider>();
                     s.reset();
@@ -240,11 +391,16 @@ class HomeScreen extends StatelessWidget {
                   child: Column(
                     children: [
                       Container(
-                        width: 58,
-                        height: 58,
+                        width: 60,
+                        height: 60,
                         decoration: BoxDecoration(
-                          color: const Color(0xffeff6ff),
-                          borderRadius: BorderRadius.circular(18),
+                          gradient: const LinearGradient(
+                            colors: [Color(0xfff0f3ff), Colors.white],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          border: Border.all(color: border),
+                          borderRadius: BorderRadius.circular(19),
                         ),
                         child: Icon(categoryIcon(cat), color: blue),
                       ),
@@ -267,23 +423,33 @@ class HomeScreen extends StatelessWidget {
             },
           ),
           const SizedBox(height: 10),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              childAspectRatio: .75,
-            ),
-            itemCount: items.length,
-            itemBuilder: (c, i) => AnimatedEntrance(
-              key: ValueKey(items[i].id),
-              delay: i * 55,
-              child: ItemGridCard(items[i]),
-            ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final columns = itemGridColumns(constraints.maxWidth);
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                  childAspectRatio: columns >= 4
+                      ? 1
+                      : columns == 3
+                      ? .85
+                      : .75,
+                ),
+                itemCount: items.length,
+                itemBuilder: (c, i) => AnimatedEntrance(
+                  key: ValueKey(items[i].id),
+                  delay: i * 55,
+                  child: ItemGridCard(items[i]),
+                ),
+              );
+            },
           ),
         ],
+      ),
       ),
     );
   }
@@ -301,9 +467,8 @@ class _Action extends StatelessWidget {
   final VoidCallback onTap;
   final bool solid;
   @override
-  Widget build(BuildContext c) => InkWell(
+  Widget build(BuildContext c) => MotionSurface(
     onTap: onTap,
-    borderRadius: BorderRadius.circular(16),
     child: Ink(
       height: 112,
       padding: const EdgeInsets.all(16),
@@ -344,11 +509,38 @@ class _Action extends StatelessWidget {
   );
 }
 
-class ExploreScreen extends StatelessWidget {
+class ExploreScreen extends StatefulWidget {
   const ExploreScreen({super.key});
   @override
+  State<ExploreScreen> createState() => _ExploreScreenState();
+}
+
+class _ExploreScreenState extends State<ExploreScreen> {
+  late final TextEditingController queryCtrl;
+  @override
+  void initState() {
+    super.initState();
+    queryCtrl = TextEditingController(
+      text: context.read<SearchProvider>().query,
+    );
+  }
+
+  @override
+  void dispose() {
+    queryCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext c) {
+    final categoryOptions = c.watch<LookupProvider>().categories;
     final search = c.watch<SearchProvider>();
+    if (queryCtrl.text != search.query) {
+      queryCtrl.value = TextEditingValue(
+        text: search.query,
+        selection: TextSelection.collapsed(offset: search.query.length),
+      );
+    }
     final items = search.filter(c.watch<ItemProvider>().items);
     return SafeArea(
       child: Column(
@@ -369,6 +561,7 @@ class ExploreScreen extends StatelessWidget {
                   children: [
                     Expanded(
                       child: TextField(
+                        controller: queryCtrl,
                         onChanged: search.setQuery,
                         decoration: InputDecoration(
                           hintText: c.t('searchHint'),
@@ -409,7 +602,7 @@ class ExploreScreen extends StatelessWidget {
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
-                    children: ['all', ...categories]
+                    children: ['all', ...categoryOptions]
                         .map(
                           (v) => Padding(
                             padding: const EdgeInsets.only(right: 8),
@@ -427,24 +620,48 @@ class ExploreScreen extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: items.isEmpty
-                ? EmptyStateWidget(c.t('noResults'), subtitle: c.t('trySearch'))
-                : GridView.builder(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
-                          childAspectRatio: .75,
+            child: RefreshIndicator(
+              onRefresh: () => c.read<ItemProvider>().load(),
+              child: items.isEmpty
+                  ? ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      children: [
+                        SizedBox(
+                          height: 320,
+                          child: EmptyStateWidget(
+                            c.t('noResults'),
+                            subtitle: c.t('trySearch'),
+                          ),
                         ),
-                    itemCount: items.length,
-                    itemBuilder: (c, i) => AnimatedEntrance(
-                      key: ValueKey(items[i].id),
-                      delay: i * 45,
-                      child: ItemGridCard(items[i]),
+                      ],
+                    )
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final columns = itemGridColumns(constraints.maxWidth);
+                        return GridView.builder(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: columns,
+                                crossAxisSpacing: 12,
+                                mainAxisSpacing: 12,
+                                childAspectRatio: columns >= 4
+                                    ? 1
+                                    : columns == 3
+                                    ? .85
+                                    : .75,
+                              ),
+                          itemCount: items.length,
+                          itemBuilder: (c, i) => AnimatedEntrance(
+                            key: ValueKey(items[i].id),
+                            delay: i * 45,
+                            child: ItemGridCard(items[i]),
+                          ),
+                        );
+                      },
                     ),
-                  ),
+            ),
           ),
         ],
       ),
@@ -578,7 +795,7 @@ class _FilterScreenState extends State<FilterScreen> {
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
     );
-    if (d != null)
+    if (d != null) {
       setState(() {
         if (start) {
           from = d;
@@ -586,6 +803,7 @@ class _FilterScreenState extends State<FilterScreen> {
           to = d;
         }
       });
+    }
   }
 
   @override
@@ -599,11 +817,11 @@ class _FilterScreenState extends State<FilterScreen> {
           dropdown('itemType', type, ['all', 'lost', 'found'], (v) => type = v),
           dropdown('category', category, [
             'all',
-            ...categories,
+            ...c.watch<LookupProvider>().categories,
           ], (v) => category = v),
           dropdown('location', location, [
             'all',
-            ...locations,
+            ...c.watch<LookupProvider>().locations,
           ], (v) => location = v),
           dropdown('sort', sort, ['newest', 'oldest', 'az'], (v) => sort = v),
           Text(
@@ -672,43 +890,96 @@ class _FilterScreenState extends State<FilterScreen> {
 class ItemDetailsScreen extends StatelessWidget {
   const ItemDetailsScreen(this.id, {super.key});
   final String id;
+
+  Future<String?> _askFlagReason(BuildContext c) async {
+    final controller = TextEditingController();
+    final result = await showDialog<String>(
+      context: c,
+      builder: (d) => AlertDialog(
+        title: Text(c.t('reportPost')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(c.t('reportPostConfirm')),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              maxLines: 3,
+              maxLength: 500,
+              decoration: InputDecoration(
+                labelText: c.t('flagReasonLabel'),
+                hintText: c.t('flagReasonHint'),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d),
+            child: Text(c.t('cancel')),
+          ),
+          FilledButton(
+            onPressed: () {
+              final text = controller.text.trim();
+              Navigator.pop(d, text.isEmpty ? 'Reported by user' : text);
+            },
+            child: Text(c.t('confirm')),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return result;
+  }
+
   @override
   Widget build(BuildContext c) {
     final item = c.watch<ItemProvider>().byId(id);
-    if (item == null)
+    if (item == null) {
       return Scaffold(
         appBar: AppBar(),
         body: EmptyStateWidget(c.t('notFound')),
       );
+    }
+    final isOwner =
+        item.userId != null &&
+        item.userId == c.watch<AuthProvider>().currentUserId;
     return Scaffold(
       appBar: AppBar(title: Text(c.t('details'))),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          Hero(
-            tag: 'item-image-${item.id}',
-            child: ItemPicture(item, height: 250),
+          GestureDetector(
+            onTap: item.images.isEmpty
+                ? null
+                : () => showPhotoViewer(c, item.images),
+            child: Hero(
+              tag: 'item-image-${item.id}',
+              child: ItemPicture(item, height: 250),
+            ),
           ),
           if (item.images.length > 1) ...[
             const SizedBox(height: 8),
             SizedBox(
               height: 70,
-              child: ListView(
+              child: ListView.separated(
                 scrollDirection: Axis.horizontal,
-                children: item.images
-                    .map(
-                      (p) => Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: SizedBox(
-                          width: 70,
-                          child: RemoteItemImage(
-                            path: p,
-                            fallback: const Icon(Icons.image),
-                          ),
-                        ),
+                itemCount: item.images.length,
+                separatorBuilder: (context, index) => const SizedBox(width: 8),
+                itemBuilder: (context, i) => GestureDetector(
+                  onTap: () => showPhotoViewer(c, item.images, initialIndex: i),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: SizedBox(
+                      width: 70,
+                      child: RemoteItemImage(
+                        path: item.images[i],
+                        fallback: const Icon(Icons.image),
                       ),
-                    )
-                    .toList(),
+                    ),
+                  ),
+                ),
               ),
             ),
           ],
@@ -756,28 +1027,56 @@ class ItemDetailsScreen extends StatelessWidget {
             dateText(item.createdAt ?? item.date),
           ),
           const SizedBox(height: 24),
-          if (item.type == 'found' && item.status == 'available')
+          if (item.type == 'found' && item.status == 'available' && !isOwner)
             PrimaryButton(
               label: c.t('claimItem'),
               onPressed: () => c.push('/claim/${item.id}'),
             ),
+          if (isOwner)
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xffeff6ff),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.info_outline, color: blue, size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      c.t('ownItemNotice'),
+                      style: const TextStyle(color: muted),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           TextButton(
             onPressed: () async {
-              if (await confirmDialog(c, c.t('reportPostConfirm')) &&
-                  c.mounted) {
+              final reason = await _askFlagReason(c);
+              if (reason != null && c.mounted) {
                 try {
                   await c.read<CampusApi>().post('/items/${item.id}/flags', {
-                    'reason': 'Reported by user',
+                    'reason': reason,
                   });
-                  if (c.mounted)
+                  if (c.mounted) {
                     ScaffoldMessenger.of(
                       c,
                     ).showSnackBar(SnackBar(content: Text(c.t('flagged'))));
+                  }
+                } on ApiFailure catch (e) {
+                  if (c.mounted) {
+                    ScaffoldMessenger.of(c).showSnackBar(
+                      SnackBar(content: Text(e.message ?? c.t('authNetwork'))),
+                    );
+                  }
                 } catch (_) {
-                  if (c.mounted)
-                    ScaffoldMessenger.of(
-                      c,
-                    ).showSnackBar(SnackBar(content: Text(c.t('authNetwork'))));
+                  if (c.mounted) {
+                    ScaffoldMessenger.of(c).showSnackBar(
+                      SnackBar(content: Text(c.t('authNetwork'))),
+                    );
+                  }
                 }
               }
             },
@@ -833,21 +1132,33 @@ class ReportsScreen extends StatelessWidget {
               .reports
               .where((r) => type == 'all' || r.type == type)
               .toList();
-          return reports.isEmpty
-              ? EmptyStateWidget(
-                  c.t('emptyReports'),
-                  subtitle: c.t('emptyHint'),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: reports.length,
-                  itemBuilder: (c, i) => ItemListCard(
-                    reports[i],
-                    status: reports[i].review,
-                    displayDate: reports[i].createdAt,
-                    onTap: () => c.push('/report-details/${reports[i].id}'),
+          return RefreshIndicator(
+            onRefresh: () => c.read<ReportProvider>().load(),
+            child: reports.isEmpty
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [
+                      SizedBox(
+                        height: 360,
+                        child: EmptyStateWidget(
+                          c.t('emptyReports'),
+                          subtitle: c.t('emptyHint'),
+                        ),
+                      ),
+                    ],
+                  )
+                : ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(16),
+                    itemCount: reports.length,
+                    itemBuilder: (c, i) => ItemListCard(
+                      reports[i],
+                      status: reports[i].review,
+                      displayDate: reports[i].createdAt,
+                      onTap: () => c.push('/report-details/${reports[i].id}'),
+                    ),
                   ),
-                );
+          );
         }).toList(),
       ),
     ),
@@ -879,18 +1190,33 @@ class ClaimsScreen extends StatelessWidget {
               .claims
               .where((x) => v == 'all' || x.status == v)
               .toList();
-          return claims.isEmpty
-              ? EmptyStateWidget(c.t('emptyClaims'), subtitle: c.t('emptyHint'))
-              : ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: claims.length,
-                  itemBuilder: (c, i) => ItemListCard(
-                    claims[i].item,
-                    status: claims[i].status,
-                    displayDate: claims[i].date,
-                    onTap: () => c.push('/claim-details/${claims[i].id}'),
+          return RefreshIndicator(
+            onRefresh: () => c.read<ClaimProvider>().load(),
+            child: claims.isEmpty
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [
+                      SizedBox(
+                        height: 360,
+                        child: EmptyStateWidget(
+                          c.t('emptyClaims'),
+                          subtitle: c.t('emptyHint'),
+                        ),
+                      ),
+                    ],
+                  )
+                : ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(16),
+                    itemCount: claims.length,
+                    itemBuilder: (c, i) => ItemListCard(
+                      claims[i].item,
+                      status: claims[i].status,
+                      displayDate: claims[i].date,
+                      onTap: () => c.push('/claim-details/${claims[i].id}'),
+                    ),
                   ),
-                );
+          );
         }).toList(),
       ),
     ),
@@ -903,11 +1229,12 @@ class ClaimDetailsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final claim = c.watch<ClaimProvider>().byId(id);
-    if (claim == null)
+    if (claim == null) {
       return Scaffold(
         appBar: AppBar(),
         body: EmptyStateWidget(c.t('notFound')),
       );
+    }
     return Scaffold(
       appBar: AppBar(title: Text(c.t('claimDetails'))),
       body: ListView(
@@ -915,13 +1242,17 @@ class ClaimDetailsScreen extends StatelessWidget {
         children: [
           ItemListCard(claim.item),
           const SizedBox(height: 20),
-          StatusBadge(claim.status),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: StatusBadge(claim.status),
+          ),
           _Info(Icons.calendar_today, c.t('submittedOn'), dateText(claim.date)),
           const SizedBox(height: 20),
           Text(
             c.t('ownership'),
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
+          const SizedBox(height: 4),
           Text(c.t(claim.explanation)),
           if (claim.extra.isNotEmpty) ...[
             const SizedBox(height: 16),
@@ -929,7 +1260,41 @@ class ClaimDetailsScreen extends StatelessWidget {
               c.t('additional'),
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
+            const SizedBox(height: 4),
             Text(claim.extra),
+          ],
+          if (claim.evidence.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            Text(
+              c.t('submittedEvidence'),
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 84,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: claim.evidence.length,
+                separatorBuilder: (context, index) => const SizedBox(width: 10),
+                itemBuilder: (context, i) => GestureDetector(
+                  onTap: () =>
+                      showPhotoViewer(c, claim.evidence, initialIndex: i),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: SizedBox(
+                      width: 84,
+                      child: RemoteItemImage(
+                        path: claim.evidence[i],
+                        fallback: Container(
+                          color: const Color(0xffeff6ff),
+                          child: const Icon(Icons.image_outlined, color: blue),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ],
           if (claim.status == 'rejected') ...[
             const SizedBox(height: 20),
@@ -937,6 +1302,7 @@ class ClaimDetailsScreen extends StatelessWidget {
               c.t('reviewMessage'),
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
+            const SizedBox(height: 4),
             Text(
               claim.reviewMessage.isEmpty
                   ? c.t('reviewRejected')
@@ -962,17 +1328,49 @@ class ReportDetailsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final item = c.watch<ReportProvider>().byId(id);
-    if (item == null)
+    if (item == null) {
       return Scaffold(
         appBar: AppBar(),
         body: EmptyStateWidget(c.t('notFound')),
       );
+    }
+    final canDelete =
+        item.review == 'pendingReview' || item.review == 'rejected';
     return Scaffold(
       appBar: AppBar(title: Text(c.t('reportDetails'))),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          ItemPicture(item, height: 220),
+          GestureDetector(
+            onTap: item.images.isEmpty
+                ? null
+                : () => showPhotoViewer(c, item.images),
+            child: ItemPicture(item, height: 220),
+          ),
+          if (item.images.length > 1) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 70,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: item.images.length,
+                separatorBuilder: (context, index) => const SizedBox(width: 8),
+                itemBuilder: (context, i) => GestureDetector(
+                  onTap: () => showPhotoViewer(c, item.images, initialIndex: i),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: SizedBox(
+                      width: 70,
+                      child: RemoteItemImage(
+                        path: item.images[i],
+                        fallback: const Icon(Icons.image),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 18),
           Text(
             c.t(item.name),
@@ -1005,7 +1403,29 @@ class ReportDetailsScreen extends StatelessWidget {
             c.t('description'),
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
+          const SizedBox(height: 4),
           Text(c.t(item.description)),
+          if (item.reviewMessage.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xffeff6ff),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    c.t('reviewMessage'),
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(item.reviewMessage),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 24),
           Text(
             c.t('timeline'),
@@ -1021,6 +1441,49 @@ class ReportDetailsScreen extends StatelessWidget {
             c.t('reportStatus'),
             c.t(item.review),
           ),
+          if (canDelete) ...[
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              height: 54,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xffdc2626),
+                  side: const BorderSide(color: Color(0xfffecaca)),
+                ),
+                onPressed: () async {
+                  if (await confirmDialog(c, c.t('deleteReportConfirm')) &&
+                      c.mounted) {
+                    try {
+                      await c.read<ReportProvider>().delete(item.id);
+                      if (c.mounted) {
+                        ScaffoldMessenger.of(c).showSnackBar(
+                          SnackBar(content: Text(c.t('reportDeleted'))),
+                        );
+                        c.pop();
+                      }
+                    } on ApiFailure catch (e) {
+                      if (c.mounted) {
+                        ScaffoldMessenger.of(c).showSnackBar(
+                          SnackBar(
+                            content: Text(e.message ?? c.t('submitError')),
+                          ),
+                        );
+                      }
+                    } catch (_) {
+                      if (c.mounted) {
+                        ScaffoldMessenger.of(c).showSnackBar(
+                          SnackBar(content: Text(c.t('submitError'))),
+                        );
+                      }
+                    }
+                  }
+                },
+                icon: const Icon(Icons.delete_outline),
+                label: Text(c.t('deleteReport')),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1041,62 +1504,79 @@ class NotificationsScreen extends StatelessWidget {
               try {
                 await p.markAll();
               } catch (_) {
-                if (c.mounted)
+                if (c.mounted) {
                   ScaffoldMessenger.of(
                     c,
                   ).showSnackBar(SnackBar(content: Text(c.t('authNetwork'))));
+                }
               }
             },
             child: Text(c.t('markRead')),
           ),
         ],
       ),
-      body: p.notices.isEmpty
-          ? EmptyStateWidget(c.t('noNotifications'))
-          : ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: p.notices.length,
-              separatorBuilder: (context, index) => const SizedBox(height: 4),
-              itemBuilder: (c, i) {
-                final n = p.notices[i];
-                return Card(
-                  color: n.read ? Colors.white : const Color(0xffeff6ff),
-                  child: ListTile(
-                    onTap: () async {
-                      try {
-                        await p.mark(n);
-                      } catch (_) {
-                        if (c.mounted)
-                          ScaffoldMessenger.of(c).showSnackBar(
-                            SnackBar(content: Text(c.t('authNetwork'))),
-                          );
-                      }
-                    },
-                    leading: CircleAvatar(
-                      backgroundColor: Colors.white,
-                      child: Icon(
-                        n.read
-                            ? Icons.notifications_none
-                            : Icons.notifications_active_outlined,
-                        color: blue,
-                      ),
-                    ),
-                    title: Text(
-                      c.t(n.key),
-                      style: TextStyle(
-                        fontWeight: n.read
-                            ? FontWeight.normal
-                            : FontWeight.w700,
-                      ),
-                    ),
-                    subtitle: Text(c.t(n.time)),
-                    trailing: n.read
-                        ? null
-                        : const CircleAvatar(radius: 4, backgroundColor: blue),
+      body: RefreshIndicator(
+        onRefresh: () => p.load(),
+        child: p.notices.isEmpty
+            ? ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: [
+                  SizedBox(
+                    height: 360,
+                    child: EmptyStateWidget(c.t('noNotifications')),
                   ),
-                );
-              },
-            ),
+                ],
+              )
+            : ListView.separated(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
+                itemCount: p.notices.length,
+                separatorBuilder: (context, index) => const SizedBox(height: 4),
+                itemBuilder: (c, i) {
+                  final n = p.notices[i];
+                  return Card(
+                    color: n.read ? Colors.white : const Color(0xffeff6ff),
+                    child: ListTile(
+                      onTap: () async {
+                        try {
+                          await p.mark(n);
+                        } catch (_) {
+                          if (c.mounted) {
+                            ScaffoldMessenger.of(c).showSnackBar(
+                              SnackBar(content: Text(c.t('authNetwork'))),
+                            );
+                          }
+                        }
+                      },
+                      leading: CircleAvatar(
+                        backgroundColor: Colors.white,
+                        child: Icon(
+                          n.read
+                              ? Icons.notifications_none
+                              : Icons.notifications_active_outlined,
+                          color: blue,
+                        ),
+                      ),
+                      title: Text(
+                        c.t(n.key),
+                        style: TextStyle(
+                          fontWeight: n.read
+                              ? FontWeight.normal
+                              : FontWeight.w700,
+                        ),
+                      ),
+                      subtitle: Text(c.t(n.time)),
+                      trailing: n.read
+                          ? null
+                          : const CircleAvatar(
+                              radius: 4,
+                              backgroundColor: blue,
+                            ),
+                    ),
+                  );
+                },
+              ),
+      ),
     );
   }
 }

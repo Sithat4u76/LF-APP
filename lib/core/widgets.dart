@@ -1,4 +1,4 @@
-import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -18,20 +18,92 @@ class AnimatedEntrance extends StatelessWidget {
   final int delay;
 
   @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(begin: 0, end: 1),
-    duration: Duration(milliseconds: 420 + delay),
-    curve: Curves.easeOutCubic,
-    child: child,
-    builder: (context, value, child) => Opacity(
-      opacity: value,
-      child: Transform.translate(
-        offset: Offset(0, 14 * (1 - value)),
-        child: Transform.scale(scale: .985 + (.015 * value), child: child),
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: reduceMotion ? 1 : 0, end: 1),
+      duration: reduceMotion
+          ? Duration.zero
+          : Duration(milliseconds: 420 + delay),
+      curve: Curves.easeOutCubic,
+      child: child,
+      builder: (context, value, child) => Opacity(
+        opacity: value,
+        child: Transform.translate(
+          offset: Offset(0, 14 * (1 - value)),
+          child: Transform.scale(scale: .985 + (.015 * value), child: child),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
+
+class MotionSurface extends StatefulWidget {
+  const MotionSurface({
+    super.key,
+    required this.child,
+    required this.onTap,
+    this.borderRadius = const BorderRadius.all(Radius.circular(20)),
+  });
+  final Widget child;
+  final VoidCallback onTap;
+  final BorderRadius borderRadius;
+
+  @override
+  State<MotionSurface> createState() => _MotionSurfaceState();
+}
+
+class _MotionSurfaceState extends State<MotionSurface> {
+  bool pressed = false;
+
+  void setPressed(bool value) {
+    if (pressed != value && mounted) setState(() => pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return Listener(
+      onPointerDown: (_) => setPressed(true),
+      onPointerUp: (_) => setPressed(false),
+      onPointerCancel: (_) => setPressed(false),
+      child: AnimatedContainer(
+        duration: reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 170),
+        curve: Curves.easeOutCubic,
+        transformAlignment: Alignment.center,
+        transform: Matrix4.identity()
+          ..setEntry(3, 2, .001)
+          ..rotateX(pressed && !reduceMotion ? .012 : 0)
+          ..rotateY(pressed && !reduceMotion ? -.012 : 0),
+        child: AnimatedScale(
+          scale: pressed && !reduceMotion ? .985 : 1,
+          duration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 170),
+          curve: Curves.easeOutCubic,
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: widget.borderRadius,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: widget.onTap,
+              borderRadius: widget.borderRadius,
+              child: widget.child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+int itemGridColumns(double width) => width >= 1100
+    ? 4
+    : width >= 760
+    ? 3
+    : 2;
 
 String dateText(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
@@ -181,8 +253,9 @@ class _RemoteItemImageState extends State<RemoteItemImage> {
   @override
   void didUpdateWidget(covariant RemoteItemImage old) {
     super.didUpdateWidget(old);
-    if (old.path != widget.path)
+    if (old.path != widget.path) {
       bytes = context.read<CampusApi>().image(widget.path);
+    }
   }
 
   @override
@@ -260,10 +333,10 @@ class ItemGridCard extends StatelessWidget {
   const ItemGridCard(this.item, {super.key});
   final CampusItem item;
   @override
-  Widget build(BuildContext c) => InkWell(
+  Widget build(BuildContext c) => MotionSurface(
     borderRadius: BorderRadius.circular(18),
     onTap: () => c.push('/item/${item.id}'),
-    child: Container(
+    child: Ink(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -435,16 +508,16 @@ class ImagePickerWidget extends StatelessWidget {
             InkWell(
               onTap: () async {
                 try {
-                  final picked = await ImagePicker().pickImage(
-                    source: ImageSource.gallery,
-                    imageQuality: 80,
-                  );
-                  if (picked != null) onChanged([...images, picked.path]);
+                  final picked = await pickImageWithSource(c);
+                  if (picked != null) {
+                    onChanged([...images, picked.path]);
+                  }
                 } catch (_) {
-                  if (c.mounted)
+                  if (c.mounted) {
                     ScaffoldMessenger.of(
                       c,
                     ).showSnackBar(SnackBar(content: Text(c.t('imageError'))));
+                  }
                 }
               },
               child: Container(
@@ -494,6 +567,146 @@ class ProfileMenuTile extends StatelessWidget {
     ),
     title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
     trailing: const Icon(Icons.chevron_right, color: muted),
+  );
+}
+
+Future<XFile?> pickImageWithSource(BuildContext c) async {
+  ImageSource? source = ImageSource.gallery;
+  if (!kIsWeb) {
+    source = await showModalBottomSheet<ImageSource>(
+      context: c,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined, color: blue),
+              title: Text(c.t('takePhoto')),
+              onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined, color: blue),
+              title: Text(c.t('chooseGallery')),
+              onTap: () => Navigator.pop(sheetContext, ImageSource.gallery),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+  if (source == null) {
+    return null;
+  }
+  return ImagePicker().pickImage(source: source, imageQuality: 80);
+}
+
+Future<void> showPhotoViewer(
+  BuildContext c,
+  List<String> paths, {
+  int initialIndex = 0,
+}) async {
+  if (paths.isEmpty) {
+    return;
+  }
+  await showDialog<void>(
+    context: c,
+    barrierColor: Colors.black87,
+    builder: (dialogContext) =>
+        _PhotoViewerDialog(paths: paths, initialIndex: initialIndex),
+  );
+}
+
+class _PhotoViewerDialog extends StatefulWidget {
+  const _PhotoViewerDialog({required this.paths, required this.initialIndex});
+  final List<String> paths;
+  final int initialIndex;
+  @override
+  State<_PhotoViewerDialog> createState() => _PhotoViewerDialogState();
+}
+
+class _PhotoViewerDialogState extends State<_PhotoViewerDialog> {
+  late final PageController controller;
+  late int index;
+  @override
+  void initState() {
+    super.initState();
+    index = widget.initialIndex.clamp(0, widget.paths.length - 1);
+    controller = PageController(initialPage: index);
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext c) => Dialog.fullscreen(
+    backgroundColor: Colors.black,
+    child: SafeArea(
+      child: Stack(
+        children: [
+          PageView.builder(
+            controller: controller,
+            itemCount: widget.paths.length,
+            onPageChanged: (v) => setState(() => index = v),
+            itemBuilder: (context, i) => InteractiveViewer(
+              minScale: 1,
+              maxScale: 4,
+              child: Center(
+                child: RemoteItemImage(
+                  path: widget.paths[i],
+                  fallback: const Center(
+                    child: CircularProgressIndicator(color: Colors.white),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 12,
+            left: 16,
+            right: 16,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                if (widget.paths.length > 1)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black54,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      '${index + 1} / ${widget.paths.length}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  )
+                else
+                  const SizedBox.shrink(),
+                IconButton.filled(
+                  tooltip: c.t('close'),
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.black54,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () => Navigator.pop(c),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
   );
 }
 

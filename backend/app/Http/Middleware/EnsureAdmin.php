@@ -10,7 +10,7 @@ class EnsureAdmin
 {
     public function handle(Request $request, Closure $next): Response
     {
-        abort_unless($request->user()?->role === 'admin' && $request->user()->hasVerifiedEmail(), 403);
+        abort_unless($request->user()?->canReview() && $request->user()->hasVerifiedEmail(), 403);
 
         return $next($request);
     }

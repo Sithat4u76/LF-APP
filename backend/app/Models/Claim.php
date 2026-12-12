@@ -10,6 +10,11 @@ class Claim extends Model
 {
     protected $fillable = ['explanation', 'additional_details'];
 
+    protected function casts(): array
+    {
+        return ['reviewed_at' => 'datetime'];
+    }
+
     public function item(): BelongsTo
     {
         return $this->belongsTo(Item::class);
@@ -23,5 +28,10 @@ class Claim extends Model
     public function evidence(): HasMany
     {
         return $this->hasMany(ClaimEvidence::class);
+    }
+
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
     }
 }

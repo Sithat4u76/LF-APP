@@ -16,6 +16,7 @@ Route::prefix('admin')->middleware(['auth', 'admin'])->group(function () {
     Route::post('reports/{item}', [AdminWebController::class, 'reviewReport'])->name('admin.reports.review');
     Route::post('claims/{claim}', [AdminWebController::class, 'reviewClaim'])->name('admin.claims.review');
     Route::post('items/{item}/return', [AdminWebController::class, 'returnItem'])->name('admin.items.return');
+    Route::post('flags/{flag}', [AdminWebController::class, 'reviewFlag'])->name('admin.flags.review');
     Route::get('items/{item}/images/{image}', [AdminWebController::class, 'image'])->name('admin.image');
     Route::get('claims/{claim}/evidence/{evidence}', [AdminWebController::class, 'evidence'])->name('admin.evidence');
 });

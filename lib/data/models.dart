@@ -7,9 +7,11 @@ class CampusItem {
     required this.date,
     required this.description,
     required this.type,
+    this.userId,
     this.reporter = 'NUBB Student',
     this.images = const [],
     this.review = 'approved',
+    this.reviewMessage = '',
     this.status = 'available',
     this.createdAt,
   });
@@ -21,7 +23,9 @@ class CampusItem {
       type,
       reporter,
       review,
+      reviewMessage,
       status;
+  final String? userId;
   final DateTime date;
   final DateTime? createdAt;
   final List<String> images;
@@ -50,21 +54,3 @@ class AppNotice {
   final String? id;
   bool read;
 }
-
-const categories = [
-  'electronics',
-  'documents',
-  'bags',
-  'accessories',
-  'keys',
-  'books',
-  'other',
-];
-const locations = [
-  'library',
-  'lab',
-  'mainBuilding',
-  'cafeteria',
-  'parking',
-  'classroom',
-];

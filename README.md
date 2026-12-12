@@ -1,5 +1,4 @@
-<<<<<<< HEAD
-# NUBB Lost & Found — application update
+# NUBB Lost & Found
 
 Flutter Android/web frontend, Laravel REST API, and a separate Laravel web reviewer dashboard. The project is a functional development prototype; see **Safety and remaining work** before using real data.
 
@@ -63,11 +62,17 @@ $u->save();
 exit
 ```
 
-Then visit `/admin` and sign in with that account. Grant roles only to authorized reviewers; never put real credentials in source code. There is no flag-resolution workflow yet; flags are currently read-only.
+Then visit `/admin` and sign in with that account. Grant roles only to authorized reviewers; never put real credentials in source code. Reviewers can approve/reject reports, review claims, mark claimed items as returned, and resolve or dismiss flagged posts.
 
 ## Android and network configuration
 
-For the Android emulator, the Flutter API defaults to `http://10.0.2.2:8000/api/v1`. A physical phone needs a network-reachable backend URL supplied at build time, for example:
+For the Android emulator, the Flutter API defaults to `http://10.0.2.2:8000/api/v1`. Start Laravel, then run:
+
+```powershell
+flutter run -d <device-id>
+```
+
+The device ID is shown by `flutter devices`. A physical phone needs a network-reachable backend URL supplied at build time, for example:
 
 ```powershell
 flutter run -d <device-id> --dart-define=API_BASE_URL=http://YOUR-PC-IP:8000/api/v1
@@ -81,6 +86,3 @@ For development only, you may start Laravel on `0.0.0.0` and allow the port thro
 - This is not independently security-audited or production-ready. Before real deployment, add and verify SMTP deliverability, HTTPS, deployment settings, rate limits, token expiration/rotation, session revocation policy, an audit trail, a flag-resolution workflow, retention/deletion policy, backups, monitoring, and privacy/legal review. Test concurrency against the production database; SQLite is for local development.
 - Lists currently load all pages before filtering locally. User-entered content and backend notifications are not automatically translated. Browser secure storage does not provide the same protections as an Android keystore.
 - PHP/Composer dependencies, Flutter generated files, `.env`, the database and private uploads are intentionally not included in the ZIP. They are installed or copied during setup.
-=======
-
->>>>>>> e844865aa460e0c9e9ef8395c2223857d929c16e

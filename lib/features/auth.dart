@@ -16,13 +16,15 @@ class _SplashState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
+    final auth = context.read<AuthProvider>();
+    final profile = context.read<ProfileProvider>();
     Future<void>(() async {
-      final auth = context.read<AuthProvider>();
       await auth.restore();
-      if (!mounted) return;
+      if (!mounted) {
+        return;
+      }
       final user = auth.user;
       if (user != null) {
-        final profile = context.read<ProfileProvider>();
         profile.setEmail((user['email'] ?? '').toString());
         profile.update(
           (user['name'] ?? '').toString(),
@@ -336,25 +338,30 @@ class _AuthScreenState extends State<AuthScreen> {
                             );
                             if (c.mounted) c.go('/home');
                           } on ApiFailure catch (e) {
-                            if (c.mounted)
+                            if (c.mounted) {
+                              final fallback = c.t(
+                                e.kind == 'invalid'
+                                    ? 'authInvalid'
+                                    : e.kind == 'rateLimit'
+                                    ? 'authRateLimit'
+                                    : 'authNetwork',
+                              );
                               ScaffoldMessenger.of(c).showSnackBar(
                                 SnackBar(
                                   content: Text(
-                                    c.t(
-                                      e.kind == 'invalid'
-                                          ? 'authInvalid'
-                                          : e.kind == 'rateLimit'
-                                          ? 'authRateLimit'
-                                          : 'authNetwork',
-                                    ),
+                                    e.kind == 'invalid' && e.message != null
+                                        ? e.message!
+                                        : fallback,
                                   ),
                                 ),
                               );
+                            }
                           } catch (_) {
-                            if (c.mounted)
+                            if (c.mounted) {
                               ScaffoldMessenger.of(c).showSnackBar(
                                 SnackBar(content: Text(c.t('authNetwork'))),
                               );
+                            }
                           } finally {
                             if (mounted) setState(() => busy = false);
                           }
@@ -456,10 +463,11 @@ class _PasswordState extends State<PasswordScreen> {
                         );
                         if (mounted) setState(() => sent = true);
                       } catch (_) {
-                        if (c.mounted)
+                        if (c.mounted) {
                           ScaffoldMessenger.of(c).showSnackBar(
                             SnackBar(content: Text(c.t('authNetwork'))),
                           );
+                        }
                       } finally {
                         if (mounted) setState(() => busy = false);
                       }
@@ -493,15 +501,17 @@ class _VerifyEmailState extends State<VerifyEmailScreen> {
     setState(() => busy = true);
     try {
       await action();
-      if (mounted && success.isNotEmpty)
+      if (mounted && success.isNotEmpty) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(context.t(success))));
+      }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(context.t('authNetwork'))));
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -547,12 +557,13 @@ class _VerifyEmailState extends State<VerifyEmailScreen> {
                     ? null
                     : () => run(() async {
                         await auth.refreshUser();
-                        if (!auth.verified && mounted)
+                        if (!auth.verified && mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(context.t('verificationPending')),
                             ),
                           );
+                        }
                       }, ''),
               ),
               const SizedBox(height: 12),

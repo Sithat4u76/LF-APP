@@ -25,6 +25,11 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->profile_photo_path !== null;
     }
 
+    public function canReview(): bool
+    {
+        return in_array($this->role, ['admin', 'staff'], true);
+    }
+
     /**
      * Get the attributes that should be cast.
      *
